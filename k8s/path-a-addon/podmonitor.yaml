@@ -1,0 +1,11 @@
+# Scraped by the add-on's agent (needs otelPrometheusMonitor.enabled = true, see README).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: bedrock-demo
+  namespace: demo-a
+spec:
+  selector:
+    matchLabels: {app: bedrock-demo}
+  podMetricsEndpoints:
+    - {port: metrics, path: /metrics, interval: 30s}

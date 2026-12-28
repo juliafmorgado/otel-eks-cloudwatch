@@ -1,0 +1,47 @@
+# Same app as Path A. It sends OTLP to our own Collector, and the Collector scrapes /metrics.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bedrock-demo-b
+  namespace: demo-b
+  labels: {app: bedrock-demo-b}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bedrock-demo-b}
+  template:
+    metadata:
+      labels: {app: bedrock-demo-b}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/python:3.12-slim
+          command: ["sh", "-c"]
+          args:
+            - >-
+              pip install -q --no-cache-dir opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+              opentelemetry-instrumentation-botocore boto3 prometheus-client &&
+              python /app/app.py
+          env:
+            - {name: OTEL_SERVICE_NAME, value: bedrock-demo-b}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.demo-b:14318"}
+            - {name: AWS_REGION, value: us-west-2}
+            - {name: OTEL_SEMCONV_STABILITY_OPT_IN, value: gen_ai_latest_experimental}
+            - {name: OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT, value: "false"}
+          ports:
+            - {name: metrics, containerPort: 8000}
+          volumeMounts:
+            - {name: code, mountPath: /app}
+      volumes:
+        - name: code
+          configMap: {name: app-code}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bedrock-demo-b
+  namespace: demo-b
+spec:
+  selector: {app: bedrock-demo-b}
+  ports:
+    - {name: metrics, port: 8000, targetPort: 8000}

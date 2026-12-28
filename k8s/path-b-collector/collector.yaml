@@ -1,0 +1,129 @@
+# Path B: our own OpenTelemetry Collector sends to CloudWatch directly (SigV4-signed OTLP).
+#
+# One Collector, two metric pipelines fed by the same Prometheus scrape:
+#   metrics/raw    -> sends the scraped counters as they are
+#   metrics/fixed  -> runs the metricstarttime processor first
+# A resource attribute `variant` (raw | fixed) tells the series apart in PromQL.
+#
+# hostNetwork is on so the Collector can reach the node's instance metadata
+# service for credentials (the node role needs CloudWatch and X-Ray write access).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-b
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collector-config
+  namespace: demo-b
+data:
+  config.yaml: |
+    extensions:
+      sigv4auth/monitoring:
+        region: us-west-2
+        service: monitoring
+      sigv4auth/xray:
+        region: us-west-2
+        service: xray
+
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:14318
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: bedrock-demo-b
+              scrape_interval: 30s
+              static_configs:
+                - targets: ["bedrock-demo-b.demo-b.svc.cluster.local:8000"]
+
+    processors:
+      batch: {}
+      resource/raw:
+        attributes:
+          - {key: variant, value: raw, action: upsert}
+      resource/fixed:
+        attributes:
+          - {key: variant, value: fixed, action: upsert}
+      metricstarttime:
+        strategy: true_reset_point
+
+    exporters:
+      otlphttp/monitoring:
+        metrics_endpoint: https://monitoring.us-west-2.amazonaws.com/v1/metrics
+        auth: {authenticator: sigv4auth/monitoring}
+      otlphttp/xray:
+        traces_endpoint: https://xray.us-west-2.amazonaws.com/v1/traces
+        auth: {authenticator: sigv4auth/xray}
+      debug:
+        verbosity: basic
+
+    service:
+      extensions: [sigv4auth/monitoring, sigv4auth/xray]
+      telemetry:
+        metrics:
+          level: none
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [otlphttp/xray]
+        # Logs are accepted and dropped here. This test checks logs on Path A only.
+        logs:
+          receivers: [otlp]
+          exporters: [debug]
+        metrics/otlp:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [otlphttp/monitoring]
+        metrics/raw:
+          receivers: [prometheus]
+          processors: [resource/raw, batch]
+          exporters: [otlphttp/monitoring]
+        metrics/fixed:
+          receivers: [prometheus]
+          processors: [metricstarttime, resource/fixed, batch]
+          exporters: [otlphttp/monitoring]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+  namespace: demo-b
+  labels: {app: collector}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: collector}
+  template:
+    metadata:
+      labels: {app: collector}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: collector
+          image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:latest
+          args: ["--config=/conf/config.yaml"]
+          env:
+            - {name: AWS_REGION, value: us-west-2}
+          ports:
+            - {containerPort: 14318, hostPort: 14318}
+          volumeMounts:
+            - {name: conf, mountPath: /conf}
+      volumes:
+        - name: conf
+          configMap: {name: collector-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  namespace: demo-b
+spec:
+  selector: {app: collector}
+  ports:
+    - {name: otlp-http, port: 14318, targetPort: 14318}

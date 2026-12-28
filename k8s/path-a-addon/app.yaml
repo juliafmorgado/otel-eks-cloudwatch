@@ -1,0 +1,43 @@
+# Path A: the app sends OTLP to the CloudWatch agent that the EKS add-on runs on every node.
+# No Collector of our own.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-a
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bedrock-demo
+  namespace: demo-a
+  labels: {app: bedrock-demo}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bedrock-demo}
+  template:
+    metadata:
+      labels: {app: bedrock-demo}
+    spec:
+      containers:
+        - name: app
+          image: public.ecr.aws/docker/library/python:3.12-slim
+          command: ["sh", "-c"]
+          args:
+            - >-
+              pip install -q --no-cache-dir opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+              opentelemetry-instrumentation-botocore boto3 prometheus-client &&
+              python /app/app.py
+          env:
+            - {name: OTEL_SERVICE_NAME, value: bedrock-demo-a}
+            - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://cloudwatch-agent.amazon-cloudwatch:4318"}
+            - {name: AWS_REGION, value: us-west-2}
+            - {name: OTEL_SEMCONV_STABILITY_OPT_IN, value: gen_ai_latest_experimental}
+            - {name: OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT, value: "false"}
+          ports:
+            - {name: metrics, containerPort: 8000}
+          volumeMounts:
+            - {name: code, mountPath: /app}
+      volumes:
+        - name: code
+          configMap: {name: app-code}

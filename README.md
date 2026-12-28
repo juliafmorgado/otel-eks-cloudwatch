@@ -11,6 +11,8 @@ The same app runs twice, once per path, and we compare what arrives in CloudWatc
 | Sending | The agent, no config from you | `otlphttp` exporters with `sigv4auth` |
 | Manifests | `k8s/path-a-addon/` | `k8s/path-b-collector/` |
 
+More detail: [docs/findings.md](docs/findings.md) has every finding with its commands, and [docs/queries.md](docs/queries.md) has the PromQL and Logs Insights queries.
+
 Tested on EKS 1.34, `us-west-2`, December 2026. Everything below was run, not read from docs.
 
 ## Results

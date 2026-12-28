@@ -76,6 +76,25 @@ Node role permissions used by the test (kept as small as the test allows):
 `CloudWatchAgentServerPolicy`, `AWSXrayWriteOnlyAccess`, and an inline policy for `bedrock:InvokeModel` and `bedrock:Converse`.
 The Collector in Path B uses `hostNetwork: true` so it can reach the instance metadata service for the node role credentials.
 
+## Status and last tested
+
+| | |
+|---|---|
+| Last tested | 28 December 2026 |
+| EKS | 1.34, `us-west-2` |
+| CloudWatch Observability add-on | `v8.0.1-eksbuild.1` |
+| OpenTelemetry Collector (contrib) | `v0.167.0` |
+| Python OpenTelemetry SDK | 1.46.x |
+
+Things that may change, and what to check:
+
+- **Prometheus scraping default.** In add-on `v8.0.1` it was off, although the docs say on. Tracked in [aws-observability/helm-charts#462](https://github.com/aws-observability/helm-charts/issues/462). If a newer version turns it on, you can drop `otelPrometheusMonitor` from `run.sh`.
+- **Dropped counters on Path B.** This depends on how the CloudWatch OTLP endpoint treats metrics without a start time. Run `./scripts/run.sh` and `./scripts/query.sh`. If `process_cpu_seconds_total` now shows up for the raw pipeline too, the behaviour changed.
+- **Collector names.** The Collector `v0.167.0` warned that `otlphttp` is a deprecated alias for `otlp_http` and that the `batch` processor is deprecated. Both still worked. Newer versions may remove them.
+- **AWS CLI.** `put-metric-alarm` with PromQL needs a recent CLI or SDK.
+
+If your results differ, please open an issue with the add-on and Collector versions.
+
 ## Limits of this test
 
 - One app, one region, one Kubernetes version, two runs. `run.sh` ran start to finish once, and `cleanup.sh` ran once.

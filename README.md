@@ -82,5 +82,3 @@ The Collector in Path B uses `hostNetwork: true` so it can reach the instance me
 - The counter result is for a Collector sending straight to the CloudWatch OTLP endpoint. It is not a verdict on the add-on.
 - Costs were not measured.
 - The app image is a stock Python image that installs packages at start. For anything real, build your own image.
-
-*Written with AI assistance.*
